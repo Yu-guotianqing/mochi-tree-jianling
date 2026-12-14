@@ -5004,6 +5004,19 @@
       const hitSphereGeo = new THREE.SphereGeometry(0.36, 8, 8);
       const hitHiddenMat = new THREE.MeshBasicMaterial({ visible: false });
 
+      function makeTagTexture(dataUrl) {
+        const img = new Image();
+        const tex = new THREE.Texture(img);
+        tex.encoding = THREE.sRGBEncoding;
+        img.onload = () => { tex.needsUpdate = true; };
+        img.src = dataUrl;
+        return tex;
+      }
+      const tagTexA = makeTagTexture(TAG_A);
+      const tagTexB = makeTagTexture(TAG_B);
+      const tagMatA = new THREE.MeshBasicMaterial({ map: tagTexA, transparent: true, side: THREE.DoubleSide });
+      const tagMatB = new THREE.MeshBasicMaterial({ map: tagTexB, transparent: true, side: THREE.DoubleSide });
+
       function createMochiShaderMaterial() {
         return new THREE.ShaderMaterial({
           transparent: true,
@@ -5109,9 +5122,12 @@
         const billboard = new THREE.Group();
         root.add(billboard);
 
-        const shaderMat = createMochiShaderMaterial();
-        const mesh = new THREE.Mesh(mochiQuadGeo, shaderMat);
+        const mesh = new THREE.Mesh(mochiQuadGeo, tagMatA);
+        const backMesh = new THREE.Mesh(mochiQuadGeo, tagMatB);
+        backMesh.rotation.y = Math.PI;
+        backMesh.visible = false;
         billboard.add(mesh);
+        billboard.add(backMesh);
 
         const aura = new THREE.Sprite(new THREE.SpriteMaterial({
           map: warmGlowTex,
@@ -5129,7 +5145,7 @@
         hitMesh.position.y = -0.36;
         billboard.add(hitMesh);
 
-        return { root, billboard, mesh, shaderMat, clasp, thread, aura, hitMesh };
+        return { root, billboard, mesh, backMesh, clasp, thread, aura, hitMesh };
       }
 
       // =========================================================================
@@ -5250,7 +5266,8 @@
           flightT: fromNozzle ? 0.0 : 1.0,
           flightFrom: startPos.clone(),
           isDragged: false,
-          dragLocalTarget: new THREE.Vector3()
+          dragLocalTarget: new THREE.Vector3(),
+          face: Math.random() < 0.5 ? 0 : 1
         };
 
         rig.hitMesh.userData.mochiItem = item;
@@ -5305,7 +5322,6 @@
       const emergingRig = createMochiFrogOrnamentRig();
       emergingRig.clasp.visible = false;
       emergingRig.thread.visible = false;
-      emergingRig.shaderMat.uniforms.uAngleIdx.value = 0.0; // Emerges from back like Webpage 1!
       emergingRig.root.scale.setScalar(0.001);
       nozzleGroup.add(emergingRig.root);
 
@@ -5880,6 +5896,7 @@
         if (constellationState.enabled) {
           addMochiToConstellationHarp(item);
         }
+        item.face = 1 - item.face;
         SoundEngine.unlockAndEnable();
         pulseAura();
         item.squishVel -= 5.6 * (0.6 + state.bounciness * 0.8);
@@ -6090,8 +6107,6 @@
           const sliceLocalY = 0.03 - clipV * 0.78;
           emergingRig.root.scale.setScalar(1.08);
           emergingRig.root.position.set(0, -0.05 - sliceLocalY * 1.08, 0);
-          emergingRig.shaderMat.uniforms.uCrownPinch.value = Math.sin(p * Math.PI) * 0.85;
-          emergingRig.shaderMat.uniforms.uClipTopV.value = clipV;
         } else {
           emergingRig.root.scale.setScalar(0.001);
         }
@@ -9613,12 +9628,8 @@
           const dotFRight = fx * vz - fz * vx;
           const angleDeg = Math.acos(clamp(-dotFV, -1, 1)) * (180 / Math.PI);
 
-          const u = m.rig.shaderMat.uniforms;
-          u.uAngleIdx.value = clamp(angleDeg / 22.5, 0.0, 8.0);
-          u.uFlipX.value = dotFRight < 0 ? 1.0 : 0.0;
-          u.uSquish.value = m.squish + Math.sin(elapsed * 2.2 + m.wavePhase) * 0.035;
-          u.uSwayPhase.value = elapsed * wiggleFreq + m.wavePhase;
-          u.uWiggleAmp.value = 0.015 + state.wiggleTempo * 0.024 + Math.abs(m.velZ) * 0.012;
+          m.rig.mesh.visible = m.face === 0;
+          m.rig.backMesh.visible = m.face === 1;
 
           if (m.mirrorSprite) {
             m.mirrorSprite.position.set(m.curPos.x, m.curPos.y * 0.72, m.curPos.z);
